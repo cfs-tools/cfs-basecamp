@@ -1,9 +1,10 @@
 # core Flight System (cFS) Basecamp
-*cFS Basecamp* provides a lightweight environment to help you learn NASA’s [core Flight System (cFS)](https://github.com/nasa/cFS) and create app-based solutions for your projects. Basecamp's default cFS target runs on Linux and includes an app suite that provides a complete operational environment including support for onboard file management and transferring files between the ground and flight systems. The built-in hands-on tutorials allow you to be immediately productive. The [Space Steps](https://spacesteps.com/) website contains cFS educational material that includes [cFS-based projects](https://spacesteps.com/category/projects/). These goal-oriented software/hardware projects rely on [cFS Basecamp's Apps](https://github.com/orgs/cfs-apps/repositories) to provide the project functionality.  The cFS Basecamp Python GUI automates the app integration process.
+*cFS Basecamp* provides a lightweight environment for learning NASA’s [core Flight System (cFS)](https://github.com/nasa/cFS) and creating app-based solutions for your projects. Basecamp's default cFS target runs on Linux and includes an app suite that provides a complete operational environment including support for onboard file management and transferring files between the ground and flight systems. The built-in hands-on tutorials allow you to be immediately productive. The [Space Steps](https://spacesteps.com/) website contains cFS educational material that includes [cFS-based projects](https://spacesteps.com/category/projects/). These goal-oriented software/hardware projects rely on [cFS Basecamp's Apps](https://github.com/orgs/cfs-apps/repositories) to provide the project functionality.  The cFS Basecamp Python GUI automates the app integration process.
 
-This 'App Store' approach is made possible by using a standard application framework that includes runtime JSON initialization files and by using the [cfe-eds-framework](https://github.com/jphickey/cfe-eds-framework) cFS distribution that includes a CCSDS Electronic Data Sheets (EDS) toolchain. Each cFS application interface is defined using EDS specifications and the cfe-eds-framework build toolchain generates artifacts that are used by both the flight and ground software systems. App specification and packaging standards are being defined that will allow the cFS community to easily share apps. 
+Basecamp's *App Store* utilizes the cFS *native_eds* build configuration that includes a CCSDS Electronic Data Sheets (EDS) toolchain. Each application interface is defined using EDS specifications and the native_eds build toolchain generates artifacts used by both the flight and ground software systems. Basecamp's automated cFS target app management can be used for apps contained in github repos that comply with either Basecamp's app spec or NASA app conventions.
+ 
 
-For users who are working on a flight mission, the [cFS Platform List](https://github.com/cfs-tools/cfs-platform-list) provides links to additional cFS ports. Currently, there is no automated transition process from Basecamp’s command and telemetry GUI to a fully functional ground system.
+For users working on flight missions, the [cFS Platform List](https://github.com/cfs-tools/cfs-platform-list) provides links to additional cFS ports. Currently, there is no automated transition process from Basecamp’s command and telemetry GUI to a fully functional ground system.
 
 # Configure Your Environment
 
@@ -57,9 +58,9 @@ Begin these steps in *'your_project'* directory created during the Python Prereq
 ## Build the core Flight System Target
 This must be done prior to running the Python ground system because it creates Python libraries that define the cFS app interfaces.
 
-    cd cfs-basecamp/cfe-eds-framework
-    make SIMULATION=native prep
-    make topicids
+    cd cfs-basecamp/cFS
+    make native_eds.prep
+    make native_eds.install
 
 ## Run the Python Ground System Application 
 **These steps must be performed within *your_project's* activated Python virtual environment**
