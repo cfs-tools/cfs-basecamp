@@ -57,7 +57,7 @@ class HelpText():
            ("Table Manager allows users to load a binary cFS table from a\n"
            "file, modify the data values and save changes to a file. Tables\n"
            "must be defined in an app's EDS spec using Basecamp's proxy\n"
-           "telemtry table file EDS conventions. This convention is a temporary\n"
+           "telemetry table file EDS conventions. This convention is a temporary\n"
            "work around until NASA supports EDS table file definitions as\n"
            "part of the EDS 'required interface' definition.")
             

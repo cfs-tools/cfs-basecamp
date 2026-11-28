@@ -309,12 +309,12 @@ class CmdSender(CmdTlmProcess):
             [sg.Menu(menu_layout)],
             [sg.Text('Command File:', font=pri_hdr_font), sg.Text('', font=pri_hdr_font, size=(col_width,1), relief=sg.RELIEF_RAISED, border_width=1, justification='center', key='-COMMAND_FILE-')],
             [sg.Text('Commands', font=col_title_font)],
-            [sg.Listbox(values=[], font=list_font, enable_events=True, size=(window_width,10), key='-COMMAND_LIST-', right_click_menu=self.cmd_file_menu,horizontal_scroll=True)],
+            [sg.Listbox(values=[], font=list_font, enable_events=True, size=(window_width,14), key='-COMMAND_LIST-', right_click_menu=self.cmd_file_menu,horizontal_scroll=True)],
             [sg.Text('Command Comment', font=col_title_font)],
-            [sg.MLine(default_text='', font=log_font, enable_events=True, size=(window_width,5), key='-COMMENT_LIST-')],
+            [sg.MLine(default_text='', font=log_font, enable_events=True, size=(window_width,2), key='-COMMENT_LIST-')],
             #[sg.Column(self.command_col, element_justification='c'), sg.VSeperator(), sg.Column(self.comment_col, element_justification='c')],
             [sg.Text('Events', font=pri_hdr_font), sg.Button('Clear', enable_events=True, key='-CLEAR_EVENTS-', pad=(5,1))],
-            [sg.MLine(default_text=self.event_history, font=log_font, enable_events=True, size=(window_width, 5), key='-EVENT_TEXT-')]]
+            [sg.MLine(default_text=self.event_history, font=log_font, enable_events=True, size=(window_width, 4), key='-EVENT_TEXT-')]]
             
  
         self.window = sg.Window('Commmand Sender', self.layout, resizable=True)

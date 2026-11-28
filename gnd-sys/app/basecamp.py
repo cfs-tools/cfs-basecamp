@@ -1283,7 +1283,7 @@ class App():
             if tlm_mon_1hz_poll_cnt > tlm_mon_1hz_poll_lim:
                 stale_tlm = self.tlm_monitor.check_stale_tlm(BasecampTelemetryMonitor.MON_CMD_POLL_TLM)
                 if stale_tlm:
-                    self.display_event('Executive Service telemtry is not updating, verify the cFS is running and cFS telemetry output is enabled')
+                    self.display_event('Executive Service telemetry is not updating, verify the cFS is running and cFS telemetry output is enabled')
                 tlm_mon_1hz_poll_cnt = 0
                 
             #######################
