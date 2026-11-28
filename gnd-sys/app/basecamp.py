@@ -1186,7 +1186,7 @@ class App():
                      #[sg.Output(font=log_font, size=(125, 10))],
                      [sg.MLine(default_text=self.cfs_subprocess_log, font=log_font, enable_events=True, size=(135, 20), key='-CFS_PROCESS_TEXT-')],
                      [sg.Text('Ground Events', font=pri_hdr_font), sg.Button('Clear', enable_events=True, key='-CLEAR_EVENTS-', pad=(5,1))],
-                     [sg.MLine(default_text=self.event_log, font=log_font, enable_events=True, size=(135, 8), key='-EVENT_TEXT-')]
+                     [sg.MLine(default_text=self.event_log, font=log_font, enable_events=True, size=(135, 8), key='-EVENT_TEXT-', autoscroll=True)]
                  ]
 
         #sg.Button('Send Cmd', enable_events=True, key='-SEND_CMD-', pad=(10,1)),

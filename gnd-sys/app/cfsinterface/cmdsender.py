@@ -314,7 +314,7 @@ class CmdSender(CmdTlmProcess):
             [sg.MLine(default_text='', font=log_font, enable_events=True, size=(window_width,2), key='-COMMENT_LIST-')],
             #[sg.Column(self.command_col, element_justification='c'), sg.VSeperator(), sg.Column(self.comment_col, element_justification='c')],
             [sg.Text('Events', font=pri_hdr_font), sg.Button('Clear', enable_events=True, key='-CLEAR_EVENTS-', pad=(5,1))],
-            [sg.MLine(default_text=self.event_history, font=log_font, enable_events=True, size=(window_width, 4), key='-EVENT_TEXT-')]]
+            [sg.MLine(default_text=self.event_history, font=log_font, enable_events=True, size=(window_width, 4), key='-EVENT_TEXT-', autoscroll=True)]]
             
  
         self.window = sg.Window('Commmand Sender', self.layout, resizable=True)
