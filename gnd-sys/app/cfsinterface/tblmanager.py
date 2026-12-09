@@ -16,11 +16,13 @@
       Display, edit and save cFS binary tables
       
     Notes:
-      1. The table proxy telemetry is displayed in a text box with each
-         row containing one table data element. The data element labels
-         are extracted from the EDS message definition. The screen layout
-         can't be altered.
-                
+      1. The table is displayed in a text box with each row containing
+         one table data element. The data element labels are extracted
+         from the EDS definitions. The screen layout can't be altered.
+      2. Tables declared as EDS CFE_TBL/Table required interfaces are
+         read natively. Tables defined with Basecamp's proxy telemetry
+         convention are still supported.
+
 """
 
 import sys
@@ -44,7 +46,6 @@ from cfsinterface.cfefile       import CfeFile
 WINDOW_TITLE  = 'cFS Table Manager'
 TBL_FILE_EXT  = 'tbl'
 MODIFIED_CHAR = '*'
-TBL_DATA_ROW_START = 21  # Index of first data row, TODO: This shoudl be configured with cSF build and CCSDS header fields
 
 ###############################################################################
 
@@ -56,10 +57,12 @@ class HelpText():
         self.text = \
            ("Table Manager allows users to load a binary cFS table from a\n"
            "file, modify the data values and save changes to a file. Tables\n"
-           "must be defined in an app's EDS spec using Basecamp's proxy\n"
-           "telemetry table file EDS conventions. This convention is a temporary\n"
-           "work around until NASA supports EDS table file definitions as\n"
-           "part of the EDS 'required interface' definition.")
+           "are defined in an app's EDS spec as a CFE_TBL/Table required\n"
+           "interface. Select a table, or let Table Manager identify it from\n"
+           "the table name stored in the file's table header. Values are\n"
+           "checked against their EDS data types before they are accepted.\n"
+           "Tables defined with Basecamp's older proxy telemetry convention\n"
+           "are also listed and can still be edited.")
             
     def display(self):
             
@@ -137,9 +140,10 @@ class TblManager():
     def select_tbl_topic_popup(self):
         tbl_topic = None
         topic_list = list(self.cfe_tbl_file.topic_dict.keys())
-        
+        default_topic = CfeFile.TABLE_AUTO_KEY if CfeFile.TABLE_AUTO_KEY in topic_list else topic_list[0]
+
         layout = [
-            [sg.Text("Select a table topic:"), sg.Combo(topic_list, topic_list[0], key='-TBL_TOPIC-')],
+            [sg.Text("Select a table:"), sg.Combo(topic_list, default_topic, key='-TBL_TOPIC-')],
             [sg.Button('Select', button_color=('SpringGreen4'), enable_events=True, key='-SELECT-', pad=(3,1)), sg.Cancel(button_color=('gray'), pad=(3,1))]]
 
         window = sg.Window('Table Topics', layout)
@@ -217,7 +221,9 @@ class TblManager():
                     save_file = sg.popup_yes_no('The data has been modified.\nDo you want to save it?', title='Save Modified Data', grab_anywhere=True, modal=False)
                     if save_file == 'Yes':
                         path_filename = sg.popup_get_file('Save File', save_as=True, no_window=True)
-                        self.cfe_tbl_file.write_file(path_filename)
+                        err_str = self.cfe_tbl_file.write_file(path_filename)
+                        if err_str is not None:
+                            sg.popup(err_str, title='Save File Error', keep_on_top=True, grab_anywhere=True, modal=True)
                 break
 
             elif isinstance(event, tuple) and event[0] == '-TABLE-' and event[1] == '+CLICKED+':
@@ -226,7 +232,7 @@ class TblManager():
                     #Can get a clicked event with (None,None) for (row,col) 
                     if self.row != None and self.col != None:
                         print(f'Table[{self.row},{self.col}]: {self.cfe_tbl_file.tbl_data_array[self.row][0]}: {self.cfe_tbl_file.tbl_data_array[self.row][1]}')
-                        if self.row >= TBL_DATA_ROW_START:
+                        if self.row >= self.cfe_tbl_file.data_row_start:
                             self.window['-PARAMETER-'].update(self.cfe_tbl_file.tbl_data_array[self.row][0])
                             self.window['-DATA-'].update(self.cfe_tbl_file.tbl_data_array[self.row][1])
                         else:
@@ -234,7 +240,13 @@ class TblManager():
             elif event == '-UPDATE-':
                 if self.cfe_tbl_file.data_loaded and not self.row == None:
                     print(f"self.row: {self.row}, values['-DATA-']: {values['-DATA-']}")
-                    self.window['-TABLE-'].update(values=self.cfe_tbl_file.update_data_array(self.row,1,values['-DATA-']))
+                    try:
+                        tbl_data_array = self.cfe_tbl_file.update_data_array(self.row,1,values['-DATA-'])
+                    except ValueError as e:
+                        sg.popup(f'{self.cfe_tbl_file.tbl_data_array[self.row][0]}: {e}', title='Invalid Value', keep_on_top=True, grab_anywhere=True, modal=True)
+                        continue
+                    self.window['-TABLE-'].update(values=tbl_data_array)
+                    self.window['-DATA-'].update(self.cfe_tbl_file.tbl_data_array[self.row][1])
                     print(f'self.cfe_tbl_file.tbl_data_array[self.row][1]: {self.cfe_tbl_file.tbl_data_array[self.row][1]}')
                     # Add data modified indicator on first update
                     if not self.tbl_data_modified:
