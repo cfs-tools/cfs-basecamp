@@ -447,6 +447,49 @@ class FixtureTableFileTests(TableFileTestCase):
         self.assertIsNone(self.cfe_file.write())
         self.assertEqual(read_bytes(path)[HDR_LEN + 7 : HDR_LEN + 11], struct.pack(bo + "f", float32_max))
 
+    def test_string_boundaries(self):
+        path = self.tmp_file("cfg.tbl", read_bytes(self.fixture("tblq_a_config.tbl")))
+        original = read_bytes(path)
+        self.assertIsNone(self.cfe_file.read(path, "TBLQ_A/Application/Config")[0])
+        name = self.row_index("TBLQ_A.Config.Name")
+        before = [(k, str(v)) for k, v in self.cfe_file.tbl_data_array]
+        # Label is an 8 character string: control characters, DEL, NUL, non-ASCII and
+        # anything longer than 8 characters are refused without touching the table
+        for bad in ("ABCDEFGHI", "x\ny", "x\ry", "\x7f", "a\x00b", "\x01", "\x1b[0m", "ABCDEFG\x7f", "é"):
+            with self.subTest(name=repr(bad)):
+                with self.assertRaises(ValueError):
+                    self.cfe_file.update_data_array(name, 1, bad)
+        self.assertEqual([(k, str(v)) for k, v in self.cfe_file.tbl_data_array], before)
+        self.assertIsNone(self.cfe_file.write())
+        self.assertEqual(read_bytes(path), original)
+        # The full length, only spaces and empty are stored exactly
+        for text in ("ABCDEFGH", "        ", ""):
+            with self.subTest(name=repr(text)):
+                self.cfe_file.update_data_array(name, 1, text)
+                self.assertIsNone(self.cfe_file.write())
+                self.assertEqual(read_bytes(path)[HDR_LEN + 13 : HDR_LEN + 21], text.encode().ljust(8, b"\x00"))
+                reread = CfeFile(self.mission, "cpu1")
+                self.assertIsNone(reread.read(path, "TBLQ_A/Application/Config")[0])
+                self.assertEqual(str(dict(reread.tbl_data_array)["TBLQ_A.Config.Name"]), text)
+
+    def test_integer_bounds_are_stored(self):
+        bo = data_byte_order(self)
+        path = self.tmp_file("cfg.tbl", read_bytes(self.fixture("tblq_a_config.tbl")))
+        original = read_bytes(path)[HDR_LEN:]
+        self.assertIsNone(self.cfe_file.read(path, "TBLQ_A/Application/Config")[0])
+        for lo_hi in ((0, 0, -32768, "OFF", 0), (255, 2**32 - 1, 32767, "ACTIVE", 65535)):
+            enable, period, offset, mode, sample = lo_hi
+            with self.subTest(bounds=lo_hi):
+                for field, text in (("Enable", enable), ("Period", period), ("Offset", offset), ("OpMode", mode),
+                                    ("Values[0]", sample), ("Values[1]", sample), ("Values[2]", sample)):
+                    self.cfe_file.update_data_array(self.row_index("TBLQ_A.Config." + field), 1, str(text))
+                self.assertIsNone(self.cfe_file.write())
+                # Mode has no byteOrder of its own and is big endian; Gain and Name are unchanged
+                expected = (struct.pack(bo + "BIh", enable, period, offset) + original[7:11]
+                            + struct.pack(">H", {"OFF": 0, "ACTIVE": 2}[mode]) + original[13:21]
+                            + struct.pack(bo + "HHH", sample, sample, sample))
+                self.assertEqual(read_bytes(path)[HDR_LEN:], expected)
+
     def test_unfaithful_encoding_is_not_saved(self):
         """
         Values that would not survive encoding are refused and the file is left
