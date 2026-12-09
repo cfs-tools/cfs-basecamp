@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Test fixture for CFE_MissionLib table queries (nasa/cFS#950).
+    Not part of any flight build; used only by build_fixture_mission.sh.
+
+    This document adheres to the Electronic Data Sheet (EDS) XML schema
+    as prescribed in CCSDS book 876.0.
+-->
+<PackageFile xmlns="http://www.ccsds.org/schema/sois/seds">
+  <Package name="TBLQ_NOTBL" shortDescription="Table query fixture: a component with no tables">
+    <ComponentSet>
+      <Component name="Application" />
+    </ComponentSet>
+  </Package>
+</PackageFile>

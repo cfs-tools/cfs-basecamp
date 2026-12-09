@@ -72,7 +72,7 @@ PyObject *CFE_MissionLib_Python_CreateModule(void)
          */
         if (PyType_Ready(&CFE_MissionLib_Python_DatabaseType) != 0
             || PyType_Ready(&CFE_MissionLib_Python_InterfaceType) != 0
-            || PyType_Ready(&CFE_MissionLib_Python_TopicType) != 0)
+            || PyType_Ready(&CFE_MissionLib_Python_TopicType) != 0 || CFE_MissionLib_Python_TableInfo_InitType() != 0)
         {
             break;
         }
@@ -98,6 +98,15 @@ PyObject *CFE_MissionLib_Python_CreateModule(void)
         PyModule_AddObject(m, "Database", (PyObject *)&CFE_MissionLib_Python_DatabaseType);
         PyModule_AddObject(m, "Interface", (PyObject *)&CFE_MissionLib_Python_InterfaceType);
         PyModule_AddObject(m, "Topic", (PyObject *)&CFE_MissionLib_Python_TopicType);
+
+        /* PyModule_AddObject steals a reference on success */
+        Py_INCREF(&CFE_MissionLib_Python_TableInfoType);
+        if (PyModule_AddObject(m, "TableInfo", (PyObject *)&CFE_MissionLib_Python_TableInfoType) < 0)
+        {
+            Py_DECREF(&CFE_MissionLib_Python_TableInfoType);
+            Py_CLEAR(m);
+            break;
+        }
     } while (0);
 
     return m;

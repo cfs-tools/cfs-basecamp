@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Test fixture for CFE_MissionLib table queries (nasa/cFS#950).
+    Not part of any flight build; used only by build_fixture_mission.sh.
+
+    This document adheres to the Electronic Data Sheet (EDS) XML schema
+    as prescribed in CCSDS book 876.0.
+-->
+<PackageFile xmlns="http://www.ccsds.org/schema/sois/seds">
+  <Package name="TBLQ_B" shortDescription="Table query fixture: same local table name as TBLQ_A">
+    <DataTypeSet>
+      <ContainerDataType name="ConfigTbl" shortDescription="Different layout than TBLQ_A/ConfigTbl">
+        <EntryList>
+          <Entry name="Seed"  type="BASE_TYPES/uint64" />
+          <Entry name="Level" type="BASE_TYPES/uint8" />
+        </EntryList>
+      </ContainerDataType>
+    </DataTypeSet>
+    <ComponentSet>
+      <Component name="Application">
+        <RequiredInterfaceSet>
+          <Interface name="Config" type="CFE_TBL/Table">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TableDataType" type="ConfigTbl" />
+            </GenericTypeMapSet>
+          </Interface>
+        </RequiredInterfaceSet>
+      </Component>
+    </ComponentSet>
+  </Package>
+</PackageFile>
