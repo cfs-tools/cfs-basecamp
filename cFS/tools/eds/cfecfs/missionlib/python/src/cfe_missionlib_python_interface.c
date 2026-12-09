@@ -59,6 +59,13 @@ static PyMethodDef CFE_MissionLib_Python_Interface_methods[] = {
     { "GetCmdMessage",
      CFE_MissionLib_Python_Interface_GetCmdMessage, METH_VARARGS,
      "Get a CFE command message EDS Object from a Topic" },
+    { "Table",
+     CFE_MissionLib_Python_Interface_GetTable, METH_VARARGS,
+     "Table(app_name, table_name) or Table('APP/COMPONENT/TABLE') -> TableInfo\n\n"
+      "Look up a table on the CFE_TBL/Table interface; other interfaces raise TypeError." },
+    { "Tables",
+     CFE_MissionLib_Python_Interface_GetTables, METH_VARARGS,
+     "Tables([app_name]) -> list of TableInfo, sorted by fully qualified name" },
     { NULL }  /* Sentinel */
 };
 
@@ -193,9 +200,19 @@ CFE_MissionLib_Python_Interface_GetFromDeclEdsId_Impl(PyTypeObject *obj, PyObjec
             break;
         }
 
-        /* All SB interfaces should have a single command on it */
+        /*
+         * All SB interfaces should have a single command on it.  Other interfaces,
+         * such as CFE_TBL/Table (load, dump), may declare several commands; those
+         * have no single command so CmdEdsId stays invalid and Topic() is refused.
+         */
+        self->CmdEdsId = EDSLIB_ID_INVALID;
         Status = EdsLib_IntfDB_FindAllCommands(CFE_MissionLib_GetParent(DbObj->IntfDb), DeclEdsId, &self->CmdEdsId, 1);
-        if (Status != EDSLIB_SUCCESS)
+        if (Status == EDSLIB_BUFFER_SIZE_ERROR)
+        {
+            /* FindAllCommands fills the buffer before reporting it is too small */
+            self->CmdEdsId = EDSLIB_ID_INVALID;
+        }
+        else if (Status != EDSLIB_SUCCESS)
         {
             PyErr_Format(PyExc_RuntimeError, "Unable to enumerate commands on intf ID: %lx", (unsigned long)DeclEdsId);
             break;

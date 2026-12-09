@@ -62,7 +62,7 @@ typedef struct
     PyObject_HEAD CFE_MissionLib_Python_Database_t *DbObj;
     PyObject                                       *IntfName;
     EdsLib_Id_t                                     DeclEdsId;
-    EdsLib_Id_t                                     CmdEdsId;
+    EdsLib_Id_t                                     CmdEdsId; /* EDSLIB_ID_INVALID unless exactly one command */
     PyObject                                       *TopicCache;
     PyObject                                       *WeakRefList;
 } CFE_MissionLib_Python_Interface_t;
@@ -109,10 +109,15 @@ PyObject *CFE_MissionLib_Python_Interface_GetFromIntfName(CFE_MissionLib_Python_
                                                           PyObject                         *InterfaceName);
 PyObject *CFE_MissionLib_Python_Topic_GetFromTopicName(CFE_MissionLib_Python_Interface_t *obj, PyObject *TopicName);
 
+int       CFE_MissionLib_Python_TableInfo_InitType(void);
+PyObject *CFE_MissionLib_Python_Interface_GetTable(PyObject *obj, PyObject *args);
+PyObject *CFE_MissionLib_Python_Interface_GetTables(PyObject *obj, PyObject *args);
+
 extern PyObject *CFE_MissionLib_Python_DatabaseCache;
 
 extern PyTypeObject CFE_MissionLib_Python_DatabaseType;
 extern PyTypeObject CFE_MissionLib_Python_InterfaceType;
 extern PyTypeObject CFE_MissionLib_Python_TopicType;
+extern PyTypeObject CFE_MissionLib_Python_TableInfoType;
 
 #endif /* _CFE_MISSIONLIB_PYTHON_INTERNAL_H_ */

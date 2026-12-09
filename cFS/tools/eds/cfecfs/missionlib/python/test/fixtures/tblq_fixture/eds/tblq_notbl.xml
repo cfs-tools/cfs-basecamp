@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Test fixture for CFE_MissionLib table queries (nasa/cFS#950).
+    Not part of any flight build; used only by build_fixture_mission.sh.
+
+    This document adheres to the Electronic Data Sheet (EDS) XML schema
+    as prescribed in CCSDS book 876.0.
+-->
+<PackageFile xmlns="http://www.ccsds.org/schema/sois/seds">
+  <Package name="TBLQ_NOTBL" shortDescription="Table query fixture: a component with no tables">
+    <DataTypeSet>
+      <ContainerDataType name="Sample">
+        <EntryList>
+          <Entry name="Value" type="BASE_TYPES/uint32" />
+        </EntryList>
+      </ContainerDataType>
+    </DataTypeSet>
+    <!--
+      An interface that is neither a table nor a software bus interface, but like
+      CFE_TBL/Table its commands carry one generic data type.  It must not be
+      reported as a table.
+    -->
+    <DeclaredInterfaceSet>
+      <Interface name="Stream" level="functional" shortDescription="Not a table">
+        <GenericTypeSet>
+          <GenericType name="ItemType" baseType="Sample" />
+        </GenericTypeSet>
+        <CommandSet>
+          <Command name="put" mode="async">
+            <Argument name="item" type="ItemType" mode="in" />
+          </Command>
+          <Command name="get" mode="async">
+            <Argument name="item" type="ItemType" mode="out" />
+          </Command>
+        </CommandSet>
+      </Interface>
+    </DeclaredInterfaceSet>
+    <ComponentSet>
+      <Component name="Application">
+        <ProvidedInterfaceSet>
+          <Interface name="Feed" type="Stream">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="ItemType" type="Sample" />
+            </GenericTypeMapSet>
+          </Interface>
+        </ProvidedInterfaceSet>
+      </Component>
+    </ComponentSet>
+  </Package>
+</PackageFile>

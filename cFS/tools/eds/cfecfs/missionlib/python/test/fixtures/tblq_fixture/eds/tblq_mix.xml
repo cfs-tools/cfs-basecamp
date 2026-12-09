@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Test fixture for CFE_MissionLib table queries (nasa/cFS#950).
+    Not part of any flight build; used only by build_fixture_mission.sh.
+
+    This document adheres to the Electronic Data Sheet (EDS) XML schema
+    as prescribed in CCSDS book 876.0.
+-->
+<PackageFile xmlns="http://www.ccsds.org/schema/sois/seds">
+  <Package name="TBLQ_MIX" shortDescription="Table query fixture: provided and required interfaces, Boolean, nested and uint64 fields">
+    <DataTypeSet>
+      <ContainerDataType name="Inner">
+        <EntryList>
+          <Entry name="A" type="BASE_TYPES/int8" />
+          <Entry name="B" type="BASE_TYPES/uint16" />
+        </EntryList>
+      </ContainerDataType>
+      <!-- A 1-bit boolean and 7 bits of padding, a nested container and a uint64 -->
+      <ContainerDataType name="MixTbl">
+        <EntryList>
+          <Entry name="Armed" type="BASE_TYPES/StatusBit" />
+          <PaddingEntry sizeInBits="7" />
+          <Entry name="Item"  type="Inner" />
+          <Entry name="Total" type="BASE_TYPES/uint64" />
+        </EntryList>
+      </ContainerDataType>
+    </DataTypeSet>
+    <ComponentSet>
+      <!-- Provided and required table interfaces on one component
+           (see test_mixed_provided_and_required) -->
+      <Component name="Application">
+        <ProvidedInterfaceSet>
+          <Interface name="Service" type="CFE_TBL/Table" />
+        </ProvidedInterfaceSet>
+        <RequiredInterfaceSet>
+          <Interface name="Config" type="CFE_TBL/Table">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TableDataType" type="MixTbl" />
+            </GenericTypeMapSet>
+          </Interface>
+        </RequiredInterfaceSet>
+      </Component>
+    </ComponentSet>
+  </Package>
+</PackageFile>

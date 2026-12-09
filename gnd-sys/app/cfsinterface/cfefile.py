@@ -35,15 +35,25 @@
       5. cFS 7.0.1 default CCSDS header length is 16 bytes and previous
          cFS versions had 12 byte headers. The read() and write() functions
          treat these bytes 4 bytes as unused.
+      6. When CFE_MissionLib supports native table queries (nasa/cFS#950),
+         tables declared as EDS CFE_TBL/Table required interfaces are read
+         and written directly: the cFE file header, table header and table
+         data are each encoded with their own EDS definitions. No proxy
+         telemetry topic or CCSDS header is involved. Notes 2-5 only apply
+         to tables defined with the proxy telemetry convention.
 """
 
 import sys
 sys.path.append('..')
 import os
+import math
 import time
 import socket
 import configparser
 import io
+import tempfile
+
+import EdsLib
 
 from tools.bcpaths import BcPathMgr
 
@@ -97,7 +107,17 @@ class CfeFile(CfeEdsTarget):
     """
     
     CFS_CCSDS_TLM_HDR_LEN = 16  #TODO: This should be configured with the cFS build system
-    
+    PROXY_DATA_ROW_START  = 21  # First editable row of a proxy telemetry table (after CCSDS, file & table headers)
+
+    # EDS definitions of the headers that precede the data in every cFE table file
+    FS_HDR_EDS_NAME   = 'CFE_FS/Header'
+    TBL_HDR_EDS_NAME  = 'CFE_TBL/File_Hdr'
+    FS_CONTENT_ID     = 0x63464531  # 'cFE1', CFE_FS_FILE_CONTENT_ID
+    FS_SUBTYPE_TBL    = 'TBL_IMG'   # CFE_FS/SubType label for table images
+
+    # Table selection key that identifies the table from the file's table header
+    TABLE_AUTO_KEY    = '-- Identify table from file --'
+
     def __init__(self, mission, target):
         super().__init__(mission, target, EdsMission.TABLE_IF)
 
@@ -105,9 +125,28 @@ class CfeFile(CfeEdsTarget):
         self.data_loaded = False
         self.tbl_data_array = []   # 2 column matrix with each row containing EDS parameter string and its value
         self.topic_name = None
-        self.topic_dict = self.eds_mission.get_topic_dict()
+        self.data_row_start = CfeFile.PROXY_DATA_ROW_START
+        self.native = False        # True when the loaded file uses a native EDS table definition
+        self.table_dict = self.eds_mission.get_table_dict()  # Native EDS tables: {name: TableInfo}
+        self.topic_dict = self.create_table_selection_dict()
         ##print(f'self.topic_dict: {self.topic_dict}')
-        
+
+    def create_table_selection_dict(self):
+        """
+        Table selection choices: native EDS tables (and an entry to identify the table from
+        the file header) followed by any legacy proxy telemetry topics
+        """
+        proxy_dict = self.eds_mission.get_topic_dict()
+        selection = {EdsMission.TOPIC_TBL_TITLE_KEY: proxy_dict.pop(EdsMission.TOPIC_TBL_TITLE_KEY, EdsMission.NULL_ID)}
+        if self.eds_mission.has_native_tables():
+            selection[CfeFile.TABLE_AUTO_KEY] = None
+            selection.update(self.table_dict)
+        selection.update(proxy_dict)
+        return selection
+
+    def is_native_selection(self, table_name):
+        return table_name == CfeFile.TABLE_AUTO_KEY or table_name in self.table_dict
+
     def extract_data(self, base_object, base_name):
         """
         Inputs:
@@ -138,7 +177,15 @@ class CfeFile(CfeEdsTarget):
 
     def read(self, path_filename, topic_name):
         """
+        Read a table file. topic_name selects the table definition: a native EDS
+        table name, CfeFile.TABLE_AUTO_KEY, or a legacy proxy telemetry topic.
+        Returns (error string or None, table data array)
         """
+        if self.is_native_selection(topic_name):
+            return self.read_native(path_filename, topic_name)
+
+        self.native = False
+        self.data_row_start = CfeFile.PROXY_DATA_ROW_START
         self.path_filename = path_filename
         self.topic_name = topic_name 
         self.topic_id = None
@@ -237,6 +284,9 @@ class CfeFile(CfeEdsTarget):
     def write_file(self, path_filename):
         """
         """
+        if self.native:
+            return self.write_native(path_filename)
+
         ##print(f'\n>>>>write_file({path_filename})')
         self.err_str = None
         try:
@@ -257,8 +307,270 @@ class CfeFile(CfeEdsTarget):
 
 
     def update_data_array(self, row, col, value):
+        """
+        Update a table value. For native EDS tables the value is validated against
+        the field's EDS type and ValueError is raised if it cannot be stored exactly.
+        """
+        if self.native:
+            self.update_native_value(row, value)
+            return self.tbl_data_array
         self.tbl_data_array[row][col] = value
         return self.tbl_data_array
+
+    ###########################################################################
+    # Native EDS table files (CFE_TBL/Table required interfaces)
+    ###########################################################################
+
+    def read_native(self, path_filename, table_name):
+        """
+        Read a cFE table file whose data is defined by an EDS CFE_TBL/Table interface.
+
+        File layout: CFE_FS/Header | CFE_TBL/File_Hdr | table data, each packed with
+        its EDS definition. Headers are displayed read-only, data rows are editable.
+        """
+        self.path_filename = path_filename
+        self.topic_name = table_name
+        self.native = False
+        self.data_loaded = False
+        self.tbl_data_array = []
+        self.err_str = None
+        try:
+            if path_filename in (None, ''):
+                raise ValueError('No table file selected')
+            with open(path_filename, 'rb') as file:
+                raw = file.read()
+            fs_hdr, tbl_hdr, info, tbl_obj = self.decode_native(raw, table_name)
+        except (OSError, ValueError, LookupError, TypeError, RuntimeError) as e:
+            self.err_str = f'Read file error: {e}'
+            return (self.err_str, self.tbl_data_array)
+
+        self.fs_hdr, self.tbl_hdr, self.table_info, self.tbl_obj = fs_hdr, tbl_hdr, info, tbl_obj
+        self.tbl_data_paths = []
+        rows = []
+        self.flatten(fs_hdr, 'FileHeader', (), rows, None)
+        self.flatten(tbl_hdr, 'TableHeader', (), rows, None)
+        self.data_row_start = len(rows)
+        self.tbl_data_paths = [None] * len(rows)
+        self.flatten(tbl_obj, f'{info.AppName}.{info.TableName}', (), rows, self.tbl_data_paths)
+        self.tbl_data_array = rows
+        self.native = True
+        self.data_loaded = True
+        return (self.err_str, self.tbl_data_array)
+
+    def decode_native(self, raw, table_name):
+        """
+        Decode and validate a table file image. Returns (fs_hdr, tbl_hdr, TableInfo, table object).
+        Raises ValueError for malformed or mismatched files.
+        """
+        eds = self.eds_mission
+        fs_len = eds.get_packed_size(CfeFile.FS_HDR_EDS_NAME)
+        tbl_len = eds.get_packed_size(CfeFile.TBL_HDR_EDS_NAME)
+        if len(raw) < fs_len + tbl_len:
+            raise ValueError(f'File is {len(raw)} bytes, too short for the {fs_len + tbl_len} byte cFE file and table headers')
+
+        try:
+            fs_hdr = eds.get_database_named_entry(CfeFile.FS_HDR_EDS_NAME)(EdsLib.PackedObject(raw[:fs_len]))
+        except RuntimeError as e:
+            raise ValueError(f'Invalid cFE file header ({e})')
+        if int(fs_hdr['ContentType']) != CfeFile.FS_CONTENT_ID:
+            raise ValueError(f"Not a cFE file: content type 0x{int(fs_hdr['ContentType']):08X}")
+        if str(fs_hdr['SubType']) != CfeFile.FS_SUBTYPE_TBL:
+            raise ValueError(f"Not a table file: cFE file subtype {fs_hdr['SubType']}")
+
+        try:
+            tbl_hdr = eds.get_database_named_entry(CfeFile.TBL_HDR_EDS_NAME)(EdsLib.PackedObject(raw[fs_len:fs_len + tbl_len]))
+        except RuntimeError as e:
+            raise ValueError(f'Invalid cFE table header ({e})')
+
+        data = raw[fs_len + tbl_len:]
+        offset = int(tbl_hdr['Offset'])
+        num_bytes = int(tbl_hdr['NumBytes'])
+        if offset != 0:
+            raise ValueError(f'Partial table files (offset {offset}) are not supported')
+        if len(data) != num_bytes:
+            raise ValueError(f'Table header specifies {num_bytes} data bytes but the file contains {len(data)}')
+
+        file_table_name = str(tbl_hdr['TableName'])
+        app_name, sep, local_name = file_table_name.partition('.')
+        if not sep or not app_name or not local_name:
+            raise ValueError(f"Table header name '{file_table_name}' is not of the form APP.TABLE")
+        if table_name == CfeFile.TABLE_AUTO_KEY:
+            info = eds.find_table(app_name, local_name)
+        else:
+            info = self.table_dict[table_name]
+            # cFE also accepts a numeric instance suffix on the registered table name
+            name_matches = info.TableName in (local_name, local_name.rstrip('0123456789'))
+            if info.AppName != app_name or not name_matches:
+                raise ValueError(f"File contains table '{file_table_name}', not {info.Name}")
+
+        entry = eds.get_database_entry(info.EdsId)
+        try:
+            tbl_obj = entry(EdsLib.PackedObject(data))
+        except RuntimeError as e:
+            raise ValueError(f'Table data does not match {info.Name} ({e})')
+        # EdsLib ignores trailing bytes when unpacking, so confirm the definition uses all of them
+        if len(bytes(EdsLib.PackedObject(tbl_obj))) != len(data):
+            raise ValueError(f'Table data length {len(data)} does not match the EDS definition of {info.Name}')
+
+        return fs_hdr, tbl_hdr, info, tbl_obj
+
+    def flatten(self, obj, name, path, rows, paths):
+        """
+        Append [name, value] rows for every leaf of an EDS object. When paths is a
+        list, the access path to each leaf is appended so it can be edited later.
+        """
+        lib_db = self.eds_mission.lib_db
+        if lib_db.IsArray(obj):
+            for i in range(len(obj)):
+                self.flatten(obj[i], f'{name}[{i}]', path + (i,), rows, paths)
+        elif lib_db.IsContainer(obj):
+            for key, value in obj:
+                self.flatten(value, f'{name}.{key}', path + (key,), rows, paths)
+        else:
+            rows.append([name, obj])
+            if paths is not None:
+                paths.append(path)
+
+    def update_native_value(self, row, text):
+        """
+        Validate a user entered value against the EDS type of the field in this row
+        and store it in the table object. Raises ValueError if it cannot be stored
+        without being changed (out of range, too long, undefined enumeration, ...).
+        """
+        if row < self.data_row_start or row >= len(self.tbl_data_array):
+            raise ValueError('The file and table headers are write protected')
+        path = self.tbl_data_paths[row]
+        parent = self.tbl_obj
+        for key in path[:-1]:
+            parent = parent[key]
+        current = parent[path[-1]]
+        value = self.convert_value(current, str(text))
+        parent[path[-1]] = value
+        self.tbl_data_array[row][1] = parent[path[-1]]
+
+    def convert_value(self, current, text):
+        """
+        Return a new EDS object of the same type as current, holding text. EdsLib wraps
+        or truncates silently, so every conversion is checked by reading the value back.
+        """
+        eds_type = type(current)
+        lib_db = self.eds_mission.lib_db
+        if lib_db.IsEnum(eds_type) or lib_db.IsNumber(current):
+            text = text.strip()
+            if not text:
+                raise ValueError('A value is required')
+
+        if lib_db.IsEnum(eds_type):
+            labels = {label: int(val) for label, val in eds_type}
+            if text in labels:
+                return eds_type(text)
+            try:
+                number = self.parse_int(text)
+            except ValueError:
+                raise ValueError(f"'{text}' is not one of {', '.join(labels)}")
+            if number not in labels.values():
+                raise ValueError(f'{number} is not a defined value: {labels}')
+            return eds_type(number)
+
+        if lib_db.IsNumber(current):
+            # EDS Boolean types are numbers whose value reads back as True or False
+            if str(current) in ('True', 'False'):
+                choices = {'true': True, '1': True, 'false': False, '0': False}
+                if text.lower() not in choices:
+                    raise ValueError(f"'{text}' is not true, false, 1 or 0")
+                return eds_type(choices[text.lower()])
+            if float(eds_type(0.5)) == 0.5:
+                try:
+                    number = float(text)
+                except ValueError:
+                    raise ValueError(f"'{text}' is not a number")
+                if not math.isfinite(number):
+                    raise ValueError('Only finite numbers can be stored')
+                value = eds_type(number)
+                if not math.isfinite(float(value)):
+                    raise ValueError(f'{text} is out of range for this field')
+                return value
+            number = self.parse_int(text)
+            try:
+                value = eds_type(number)
+            except OverflowError:
+                raise ValueError(f'{text} is out of range for this field')
+            # Compare through str(): EdsLib's int() of a uint64 >= 2**63 is negative
+            if int(str(value)) != number:
+                raise ValueError(f'{text} is out of range for this field')
+            return value
+
+        # Strings are stored as entered: surrounding spaces are kept and empty is allowed
+        if not text.isascii() or not text.isprintable():
+            raise ValueError('Text must be printable ASCII')
+        value = eds_type(text)
+        if str(value) != text:
+            raise ValueError(f'Text is too long, at most {len(str(value))} characters fit')
+        return value
+
+    @staticmethod
+    def parse_int(text):
+        """Integer in decimal (leading zeros allowed) or with a 0x/0o/0b prefix"""
+        for base in (0, 10):
+            try:
+                return int(text, base)
+            except ValueError:
+                pass
+        raise ValueError(f"'{text}' is not an integer")
+
+    def encode_native(self):
+        """
+        Return the file image for the loaded table: headers as read, table data re-encoded
+        """
+        data = bytes(EdsLib.PackedObject(self.tbl_obj))
+        if int(self.tbl_hdr['NumBytes']) != len(data):
+            raise ValueError(f"Encoded table is {len(data)} bytes, header specifies {int(self.tbl_hdr['NumBytes'])}")
+        # Confirm every value survives encoding before anything is written
+        decoded = type(self.tbl_obj)(EdsLib.PackedObject(data))
+        if str(decoded) != str(self.tbl_obj):
+            raise ValueError(f'{self.table_info.Name} could not be encoded without changing its values; the file was not saved')
+        return bytes(EdsLib.PackedObject(self.fs_hdr)) + bytes(EdsLib.PackedObject(self.tbl_hdr)) + data
+
+    def write_native(self, path_filename):
+        """
+        Write the table file. The file is written to a temporary file in the same
+        directory and then renamed, so a failure never leaves a partial table file.
+        """
+        self.err_str = None
+        if path_filename in (None, ''):
+            self.err_str = 'No file name provided'
+            return self.err_str
+        tmp_name = None
+        try:
+            image = self.encode_native()
+            # Verify the image decodes to the same table before replacing anything
+            self.decode_native(image, self.table_info.Name)
+            # Write through symbolic links, as open() would, instead of replacing the link
+            target = os.path.realpath(path_filename)
+            directory = os.path.dirname(target)
+            if os.path.exists(target):
+                if not os.access(target, os.W_OK):
+                    raise PermissionError(f'{path_filename} is not writable')
+                mode = os.stat(target).st_mode & 0o777
+            else:
+                umask = os.umask(0)
+                os.umask(umask)
+                mode = 0o666 & ~umask
+            fd, tmp_name = tempfile.mkstemp(prefix='.tblmgr-', suffix='.tbl', dir=directory)
+            with os.fdopen(fd, 'wb') as tmp_file:
+                tmp_file.write(image)
+                tmp_file.flush()
+                os.fsync(tmp_file.fileno())
+            os.chmod(tmp_name, mode)  # mkstemp creates owner-only files
+            os.replace(tmp_name, target)
+            tmp_name = None
+            self.path_filename = path_filename
+        except (OSError, ValueError, LookupError, TypeError, RuntimeError) as e:
+            self.err_str = str(e)
+        finally:
+            if tmp_name is not None and os.path.exists(tmp_name):
+                os.remove(tmp_name)
+        return self.err_str
 
         
     def reverse_eng(self):

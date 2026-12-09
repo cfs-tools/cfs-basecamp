@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Test fixture for CFE_MissionLib table queries (nasa/cFS#950).
+    Not part of any flight build; used only by build_fixture_mission.sh.
+
+    This document adheres to the Electronic Data Sheet (EDS) XML schema
+    as prescribed in CCSDS book 876.0.
+-->
+<PackageFile xmlns="http://www.ccsds.org/schema/sois/seds">
+  <Package name="TBLQ_A" shortDescription="Table query fixture: several tables and components">
+    <DataTypeSet>
+      <EnumeratedDataType name="Mode" shortDescription="Operating mode">
+        <IntegerDataEncoding sizeInBits="16" encoding="unsigned" />
+        <EnumerationList>
+          <Enumeration label="OFF" value="0" />
+          <Enumeration label="IDLE" value="1" />
+          <Enumeration label="ACTIVE" value="2" />
+        </EnumerationList>
+      </EnumeratedDataType>
+      <StringDataType name="Label" length="8" />
+      <ArrayDataType name="Samples" dataTypeRef="BASE_TYPES/uint16">
+        <DimensionList>
+          <Dimension size="3" />
+        </DimensionList>
+      </ArrayDataType>
+      <!-- Mixed widths so packed offsets differ from native struct offsets -->
+      <ContainerDataType name="ConfigTbl" shortDescription="Configuration table">
+        <EntryList>
+          <Entry name="Enable"  type="BASE_TYPES/uint8" />
+          <Entry name="Period"  type="BASE_TYPES/uint32" />
+          <Entry name="Offset"  type="BASE_TYPES/int16" />
+          <Entry name="Gain"    type="BASE_TYPES/float" />
+          <Entry name="OpMode"  type="Mode" />
+          <Entry name="Name"    type="Label" />
+          <Entry name="Values"  type="Samples" />
+        </EntryList>
+      </ContainerDataType>
+      <ContainerDataType name="LimitsTbl" shortDescription="Limits table">
+        <EntryList>
+          <Entry name="Low"  type="BASE_TYPES/int32" />
+          <Entry name="High" type="BASE_TYPES/int32" />
+        </EntryList>
+      </ContainerDataType>
+    </DataTypeSet>
+    <ComponentSet>
+      <Component name="Application">
+        <RequiredInterfaceSet>
+          <Interface name="Config" type="CFE_TBL/Table">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TableDataType" type="ConfigTbl" />
+            </GenericTypeMapSet>
+          </Interface>
+          <Interface name="Limits" type="CFE_TBL/Table">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TableDataType" type="LimitsTbl" />
+            </GenericTypeMapSet>
+          </Interface>
+        </RequiredInterfaceSet>
+      </Component>
+      <!-- Second component reusing the local name "Config": TBLQ_A + Config is ambiguous -->
+      <Component name="Aux">
+        <RequiredInterfaceSet>
+          <Interface name="Config" type="CFE_TBL/Table">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TableDataType" type="LimitsTbl" />
+            </GenericTypeMapSet>
+          </Interface>
+          <!-- Table interface without a type mapping: not a usable table -->
+          <Interface name="Unmapped" type="CFE_TBL/Table" />
+        </RequiredInterfaceSet>
+      </Component>
+    </ComponentSet>
+  </Package>
+</PackageFile>

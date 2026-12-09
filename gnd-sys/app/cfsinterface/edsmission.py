@@ -70,7 +70,9 @@ class EdsMission:
     NULL_TLM_STR = '--Null--'     # Display when no value received yet    
     
     # Supported interface types defined in the EDS <RequiredInterfaceSet>
-    # TODO: cFS 7.0 doesn't export "CFE_TBL/Table". Tables are exported using telemetry definitions and APP_TBL_TOKENS naming conventions
+    # Tables are discovered natively from "CFE_TBL/Table" required interfaces when the
+    # CFE_MissionLib module supports it (Interface.Tables()). Tables defined with the older
+    # proxy telemetry convention (APP_TBL_TOKENS) are still listed for compatibility.
     TELECOMMAND_IF = "CFE_SB/Telecommand"
     TELEMETRY_IF   = "CFE_SB/Telemetry"
     TABLE_IF       = "CFE_TBL/Table" 
@@ -106,18 +108,70 @@ class EdsMission:
                 print('reload_libs deleted ',m)
 
     def load_eds_database(self):
+        self.table_interface = None
         try:
             self.lib_db = EdsLib.Database(self.mission_name)
             self.cfe_db = CFE_MissionLib.Database(self.mission_name, self.lib_db)  #cfe_db => CFE_MissionLib.Database(self.mission_name), type => CFE_MissionLib.Database
             #print(f'inspect.getsourcelines(CFE_MissionLib.Database): {inspect.getsourcelines(CFE_MissionLib.Database)}\n')
             if self.interface_type == EdsMission.TABLE_IF:
-                #TODO: Remove after table types included in EdsMission interface
+                # Legacy proxy telemetry tables are found on the telemetry interface
                 self.interface = self.cfe_db.Interface(EdsMission.TELEMETRY_IF)
+                self.table_interface = self.load_table_interface()
             else:
                 self.interface = self.cfe_db.Interface(self.interface_type)
         except RuntimeError:
             print("Error accessing EDS libraries. Verify your LD_LIBRARY_PATH, PYTHONPATH environment variable settings and mission name")
             logger.error("Error accessing EDS libraries. Verify your LD_LIBRARY_PATH, PYTHONPATH environment variable settings and mission name")
+
+    def load_table_interface(self):
+        """
+        Return the native CFE_TBL/Table interface, or None when the installed
+        CFE_MissionLib module predates native table queries.
+        """
+        try:
+            table_interface = self.cfe_db.Interface(EdsMission.TABLE_IF)
+        except (RuntimeError, ValueError):
+            logger.info("CFE_MissionLib cannot open %s, using proxy telemetry tables only", EdsMission.TABLE_IF)
+            return None
+        if not hasattr(table_interface, 'Tables'):
+            logger.info("CFE_MissionLib has no native table queries, using proxy telemetry tables only")
+            return None
+        return table_interface
+
+    def has_native_tables(self):
+        return self.table_interface is not None
+
+    def get_table_dict(self):
+        """
+        Return {fully qualified table name: CFE_MissionLib.TableInfo} for all tables
+        declared as EDS CFE_TBL/Table required interfaces, e.g.
+        'CFE_TEST/Application/TestTable'. Empty if native queries are unavailable.
+        """
+        if self.table_interface is None:
+            return {}
+        return {info.Name: info for info in self.table_interface.Tables()}
+
+    def find_table(self, app_name, table_name):
+        """
+        Find a table from the cFE registry name parts '<app>.<table>' used in table
+        file headers. Like cFE table services, a numeric suffix on the table name
+        (multiple instances of one table definition) falls back to the base name.
+        Raises LookupError, ValueError or TypeError from CFE_MissionLib.
+        """
+        try:
+            return self.table_interface.Table(app_name, table_name)
+        except LookupError:
+            base_name = table_name.rstrip('0123456789')
+            if base_name and base_name != table_name:
+                return self.table_interface.Table(app_name, base_name)
+            raise
+
+    def get_packed_size(self, eds_name):
+        """
+        Return the packed (file/wire) size in bytes of a fixed size EDS type
+        """
+        entry = self.get_database_named_entry(eds_name)
+        return len(bytes(EdsLib.PackedObject(entry())))
 
     
     

@@ -97,6 +97,7 @@ else ()
         src/cfe_missionlib_python_database.c
         src/cfe_missionlib_python_interface.c
         src/cfe_missionlib_python_topic.c
+        src/cfe_missionlib_python_table.c
         src/cfe_missionlib_python_setup.c
     )
 

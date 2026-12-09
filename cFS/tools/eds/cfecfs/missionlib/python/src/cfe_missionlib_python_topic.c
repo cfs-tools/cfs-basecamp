@@ -149,10 +149,19 @@ CFE_MissionLib_Python_Topic_GetFromTopicId_Impl(PyTypeObject *obj, PyObject *int
     CFE_MissionLib_Python_Topic_t     *self    = NULL;
     char                               Buffer[128];
     int32_t                            Status;
-    PyObject                          *TopicIdVal;
+    PyObject                          *TopicIdVal = NULL;
 
     do
     {
+        /* Topics only exist on single-command (software bus) interfaces */
+        if (!EdsLib_Is_Valid(IntfObj->CmdEdsId))
+        {
+            PyErr_Format(PyExc_TypeError,
+                         "Interface %R is not a software bus interface and has no topics",
+                         IntfObj->IntfName);
+            break;
+        }
+
         TopicIdVal = PyLong_FromUnsignedLong(TopicId);
         if (TopicIdVal == NULL)
         {
@@ -365,7 +374,7 @@ static PyObject *CFE_MissionLib_Python_Topic_new(PyTypeObject *obj, PyObject *ar
             status = CFE_MissionLib_FindTopicIdFromIntfId(DbObj->IntfDb, CompIntfId, &TopicId);
             if (status != CFE_MISSIONLIB_SUCCESS)
             {
-                PyErr_Format(PyExc_RuntimeError, "No TopicID maps to %s", PyBytes_AsString(tempargs));
+                PyErr_Format(PyExc_RuntimeError, "No TopicID maps to %R", arg3);
                 break;
             }
         }
