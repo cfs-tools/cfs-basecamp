@@ -65,7 +65,6 @@ typedef struct
     EdsLib_Id_t                                     CmdEdsId; /* EDSLIB_ID_INVALID unless exactly one command */
     PyObject                                       *TopicCache;
     PyObject                                       *WeakRefList;
-    uint8_t                                         TopicRoutedState; /* lazily computed, see table.c */
 } CFE_MissionLib_Python_Interface_t;
 
 typedef struct

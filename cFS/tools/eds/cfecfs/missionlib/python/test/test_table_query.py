@@ -189,9 +189,9 @@ class StockDatabaseTests(unittest.TestCase):
         for if_name in SB_IFS:
             intf = self.mdb.Interface(if_name)
             with self.subTest(interface=if_name):
-                with self.assertRaisesRegex(TypeError, "Topic"):
+                with self.assertRaisesRegex(TypeError, "CFE_TBL/Table"):
                     intf.Table("CFE_TEST", "TestTable")
-                with self.assertRaisesRegex(TypeError, "Topic"):
+                with self.assertRaisesRegex(TypeError, "CFE_TBL/Table"):
                     intf.Tables()
 
     def test_provider_interface_is_not_a_table(self):
@@ -396,6 +396,17 @@ class FixtureDatabaseTests(unittest.TestCase):
             self.tables.Table("TBLQ_EMPTY", "Config")
         with self.assertRaises(LookupError):
             self.tables.Table("TBLQ_NOTBL", "Config")
+
+    def test_other_declared_interface_is_not_a_table(self):
+        # TBLQ_NOTBL/Stream carries one generic type like CFE_TBL/Table but is not a table
+        stream = self.mdb.Interface("TBLQ_NOTBL/Stream")
+        with self.assertRaisesRegex(TypeError, "CFE_TBL/Table"):
+            stream.Tables()
+        with self.assertRaisesRegex(TypeError, "CFE_TBL/Table"):
+            stream.Table("TBLQ_NOTBL", "Feed")
+        with self.assertRaisesRegex(TypeError, "not 'CFE_TBL/Table'"):
+            self.tables.Table("TBLQ_NOTBL", "Feed")
+        self.assertNotIn("TBLQ_NOTBL/Application/Feed", [t.Name for t in self.tables.Tables()])
 
     # 11. Deterministic enumeration including fixture packages
     def test_enumeration(self):

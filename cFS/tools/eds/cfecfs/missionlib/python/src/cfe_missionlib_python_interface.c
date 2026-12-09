@@ -62,7 +62,7 @@ static PyMethodDef CFE_MissionLib_Python_Interface_methods[] = {
     { "Table",
      CFE_MissionLib_Python_Interface_GetTable, METH_VARARGS,
      "Table(app_name, table_name) or Table('APP/COMPONENT/TABLE') -> TableInfo\n\n"
-      "Look up a table that uses this (non software bus) interface, such as CFE_TBL/Table." },
+      "Look up a table on the CFE_TBL/Table interface; other interfaces raise TypeError." },
     { "Tables",
      CFE_MissionLib_Python_Interface_GetTables, METH_VARARGS,
      "Tables([app_name]) -> list of TableInfo, sorted by fully qualified name" },

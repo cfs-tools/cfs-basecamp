@@ -34,7 +34,7 @@ Errors:
 | Empty, malformed, non-ASCII or NUL-containing name | `ValueError` |
 | Named interface is not of the queried type (for example `CMD`) | `TypeError` |
 | Interface maps no concrete data type (for example `CFE_TBL/TableService/General`) | `ValueError` |
-| `Table()`/`Tables()` on a software bus interface | `TypeError` |
+| `Table()`/`Tables()` on any interface other than `CFE_TBL/Table` (software bus or mission-defined) | `TypeError` |
 
 Tables never get software bus topic IDs, so `Topic()` and iteration over the
 table interface do not list them.

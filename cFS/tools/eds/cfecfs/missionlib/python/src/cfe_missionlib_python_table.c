@@ -16,13 +16,13 @@
 ** File:  cfe_missionlib_python_table.c
 **
 ** Purpose:
-**   Table discovery on non-software-bus declared interfaces (e.g. CFE_TBL/Table)
+**   Table discovery on the CFE_TBL/Table declared interface
 **
 **   Software bus interfaces are discovered through topic IDs.  Table interfaces
 **   are never assigned topic IDs, so they are located directly in the EdsLib
-**   interface database instead: a "table" is a component interface whose type
-**   is the declared interface, and whose generic argument type is mapped to a
-**   single concrete data type by that component interface.
+**   interface database instead: a "table" is a component interface of type
+**   CFE_TBL/Table whose generic argument type is mapped to a single concrete
+**   data type by that component interface.
 **
 **   Only public EdsLib and MissionLib APIs are used.  No topic IDs are consumed
 **   and the generated databases are not modified.
@@ -42,10 +42,8 @@
 #define CFE_MISSIONLIB_PYTHON_TABLE_MAX_COMMANDS  16
 #define CFE_MISSIONLIB_PYTHON_TABLE_MAX_ARGUMENTS 16
 
-/* Values for CFE_MissionLib_Python_Interface_t::TopicRoutedState */
-#define CFE_MISSIONLIB_PYTHON_TOPICROUTED_UNKNOWN 0
-#define CFE_MISSIONLIB_PYTHON_TOPICROUTED_NO      1
-#define CFE_MISSIONLIB_PYTHON_TOPICROUTED_YES     2
+/* The cFE table services interface type; tables are the component interfaces of this type */
+#define CFE_MISSIONLIB_PYTHON_TABLE_INTF_NAME "CFE_TBL/Table"
 
 static PyStructSequence_Field CFE_MissionLib_Python_TableInfo_Fields[] = {
     { "Name",          "Fully qualified table interface name: PACKAGE/COMPONENT/INTERFACE"     },
@@ -162,43 +160,33 @@ static bool CFE_MissionLib_Python_Table_IsWellFormedFullName(const char *Name)
 }
 
 /*
- * Table()/Tables() are refused on interfaces used by any software bus topic;
- * those must be accessed through Topic().  The answer is cached per interface.
+ * Table()/Tables() are only available on the CFE_TBL/Table interface.  Other
+ * declared interfaces can also carry a single generic data type (software bus
+ * interfaces, or any interface a mission defines), so the type alone does not
+ * identify a table.
  */
 static bool CFE_MissionLib_Python_Table_CheckInterface(CFE_MissionLib_Python_Interface_t *IntfObj)
 {
-    const CFE_MissionLib_SoftwareBus_Interface_t *IntfDb;
-    CFE_MissionLib_TopicInfo_t                    TopicInfo;
-    EdsLib_IntfDB_InterfaceInfo_t                 IntfInfo;
-    uint16_t                                      NumTopics;
-    uint16_t                                      TopicId;
+    const EdsLib_DatabaseObject_t *GD;
+    EdsLib_Id_t                    TableIntfId;
 
-    if (IntfObj->TopicRoutedState == CFE_MISSIONLIB_PYTHON_TOPICROUTED_UNKNOWN)
+    GD = CFE_MissionLib_GetParent(IntfObj->DbObj->IntfDb);
+    if (EdsLib_IntfDB_FindDeclaredInterfaceByFullName(GD, CFE_MISSIONLIB_PYTHON_TABLE_INTF_NAME, &TableIntfId)
+        != EDSLIB_SUCCESS)
     {
-        IntfObj->TopicRoutedState = CFE_MISSIONLIB_PYTHON_TOPICROUTED_NO;
-
-        IntfDb    = IntfObj->DbObj->IntfDb;
-        NumTopics = CFE_MissionLib_GetNumTopics(IntfDb);
-        for (TopicId = 1; TopicId < NumTopics; ++TopicId)
-        {
-            if (CFE_MissionLib_GetTopicInfo(IntfDb, TopicId, &TopicInfo) == CFE_MISSIONLIB_SUCCESS
-                && EdsLib_IntfDB_GetComponentInterfaceInfo(CFE_MissionLib_GetParent(IntfDb),
-                                                           TopicInfo.ParentIntfId,
-                                                           &IntfInfo)
-                       == EDSLIB_SUCCESS
-                && EdsLib_Is_Match(IntfInfo.IntfTypeEdsId, IntfObj->DeclEdsId))
-            {
-                IntfObj->TopicRoutedState = CFE_MISSIONLIB_PYTHON_TOPICROUTED_YES;
-                break;
-            }
-        }
+        PyErr_Format(PyExc_LookupError,
+                     "%s is not defined in this mission's EDS",
+                     CFE_MISSIONLIB_PYTHON_TABLE_INTF_NAME);
+        return false;
     }
 
-    if (IntfObj->TopicRoutedState == CFE_MISSIONLIB_PYTHON_TOPICROUTED_YES)
+    if (!EdsLib_Is_Match(TableIntfId, IntfObj->DeclEdsId))
     {
         PyErr_Format(PyExc_TypeError,
-                     "Interface %R is routed through software bus topics; use Topic() instead of Table()",
-                     IntfObj->IntfName);
+                     "Interface %R is not %s; tables are only available from the %s interface",
+                     IntfObj->IntfName,
+                     CFE_MISSIONLIB_PYTHON_TABLE_INTF_NAME,
+                     CFE_MISSIONLIB_PYTHON_TABLE_INTF_NAME);
         return false;
     }
 
